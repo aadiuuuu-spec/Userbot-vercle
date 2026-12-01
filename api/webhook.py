@@ -91,12 +91,13 @@ def safe_calculate(expression):
     for node in ast.walk(tree):
         if not isinstance(node, allowed):
             raise ValueError("Only basic arithmetic is allowed.")
-        if isinstance(node, ast.Constant) and (not isinstance(node.value, (int, float)) or abs(node.value) > 10**12):
+        if isinstance(node, ast.Constant) and (not isinstance(node.value, (int, float)) or abs(node.value) > 10**6):
             raise ValueError("Invalid number.")
-        if isinstance(node, ast.Pow) and isinstance(node, ast.Constant) and abs(node.value) > 8:
-            raise ValueError("Power is too large.")
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+            if not isinstance(node.right, ast.Constant) or not isinstance(node.right.value, (int, float)) or abs(node.right.value) > 8:
+                raise ValueError("Power must be a constant between -8 and 8.")
     result = eval(compile(tree, "<calc>", "eval"), {"__builtins__": {}}, {})
-    if isinstance(result, float) and (not abs(result) < 10**100):
+    if abs(result) >= 10**100:
         raise ValueError("Result is too large.")
     return result
 
@@ -120,6 +121,14 @@ def handle_message(message):
         send_message(chat_id, "🏓 <b>Pong!</b> Webhook is responding.")
     elif command == "/uptime":
         send_message(chat_id, f"⏱️ Instance uptime: <code>{int(time.time() - STARTED_AT)} seconds</code>\n<i>Serverless instances may restart between requests.</i>")
+    elif command == "/joke":
+        import random
+        jokes = [
+            "Why did the computer go to the doctor? It caught a virus.",
+            "Why was the math book sad? It had too many problems.",
+            "What do you call a sleeping bull? A bulldozer."
+        ]
+        send_message(chat_id, "😂 " + random.choice(jokes))
     elif command == "/flip":
         import random
         send_message(chat_id, "🪙 " + random.choice(["Heads", "Tails"]))
