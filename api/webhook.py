@@ -1,11 +1,17 @@
 import ast
+import html
 import json
 import logging
 import os
+import random
 import time
-import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler
+
+try:
+    from . import db
+except ImportError:
+    import db
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("aadi-vercel-bot")
@@ -17,10 +23,10 @@ SUPPORT_URL = os.getenv("SUPPORT_URL", "").strip()
 STARTED_AT = time.time()
 
 CATEGORIES = {
-    "fun": ("😂 FUN", "Available fun commands:\n\n/joke — sample joke\n/flip — coin toss\n/roll <number> — random number\n/calc <expression> — basic arithmetic"),
-    "customization": ("✍️ CUSTOMIZATION", "Available text tools:\n\n/stylish <text> — small-caps style\n"),
+    "fun": ("😂 FUN", "Available fun commands:\n\n/joke — sample joke\n/flip — coin toss\n/roll <number> — random number\n/calc <expression> — basic arithmetic\n/shayari — get your saved shayari\n/addshayari <text> — save a shayari"),
+    "customization": ("✍️ CUSTOMIZATION", "Available text tools:\n\n/stylish <text> — small-caps style"),
     "general": ("ℹ️ GENERAL", "General commands:\n\n/start — open home\n/commands — command menu\n/ping — check bot response\n/uptime — serverless instance uptime\n/about — bot information"),
-    "moderation": ("🛡️ MODERATION INFO", "This Vercel edition currently provides the help menu only. Group moderation actions require a separate bot-permission workflow and are not active here."),
+    "moderation": ("🛡️ GROUP TOOLS", "Group welcome tools (bot must be an administrator):\n\n/setwelcome <text> — set group welcome\n/welcome — show current welcome\n/delwelcome — remove group welcome"),
 }
 
 def api_call(method, payload):
@@ -55,8 +61,7 @@ def home_keyboard():
     return [row, links]
 
 def commands_keyboard():
-    rows = []
-    row = []
+    rows, row = [], []
     for key, (label, _) in CATEGORIES.items():
         row.append({"text": label, "callback_data": f"cat:{key}"})
         if len(row) == 2:
@@ -68,7 +73,7 @@ def commands_keyboard():
     return rows
 
 def start_text(user):
-    name = (user.get("first_name") or "User").replace("<", "&lt;").replace(">", "&gt;")
+    name = html.escape(str(user.get("first_name") or "User"))
     uid = user.get("id", 0)
     return (
         "╭━━━━━━━━━━━━━━━━━━━━╮\n"
@@ -101,12 +106,37 @@ def safe_calculate(expression):
         raise ValueError("Result is too large.")
     return result
 
+def is_group_admin(chat_id, user_id):
+    member = api_call("getChatMember", {"chat_id": chat_id, "user_id": user_id})
+    return member.get("status") in ("creator", "administrator")
+
 def handle_message(message):
     text = (message.get("text") or "").strip()
     chat = message.get("chat") or {}
     chat_id = chat.get("id")
     user = message.get("from") or {}
-    if not chat_id or not text:
+    if not chat_id:
+        return
+
+    try:
+        db.save_user(user, chat_id)
+    except Exception:
+        log.exception("MongoDB user update failed")
+
+    # New-member welcome is only sent when a welcome message is configured.
+    new_members = message.get("new_chat_members") or []
+    if new_members:
+        try:
+            welcome = db.get_welcome(chat_id)
+            if welcome:
+                for member in new_members[:10]:
+                    member_name = html.escape(str(member.get("first_name") or "there"))
+                    rendered = welcome.replace("{name}", member_name).replace("{id}", str(member.get("id", "")))
+                    send_message(chat_id, rendered[:3500])
+        except Exception:
+            log.exception("MongoDB welcome lookup failed")
+
+    if not text:
         return
     command, _, args = text.partition(" ")
     command = command.split("@", 1)[0].lower()
@@ -122,7 +152,6 @@ def handle_message(message):
     elif command == "/uptime":
         send_message(chat_id, f"⏱️ Instance uptime: <code>{int(time.time() - STARTED_AT)} seconds</code>\n<i>Serverless instances may restart between requests.</i>")
     elif command == "/joke":
-        import random
         jokes = [
             "Why did the computer go to the doctor? It caught a virus.",
             "Why was the math book sad? It had too many problems.",
@@ -130,10 +159,8 @@ def handle_message(message):
         ]
         send_message(chat_id, "😂 " + random.choice(jokes))
     elif command == "/flip":
-        import random
         send_message(chat_id, "🪙 " + random.choice(["Heads", "Tails"]))
     elif command == "/roll":
-        import random
         try:
             limit = max(1, min(int(args.strip()), 100000))
             send_message(chat_id, f"🎲 Result: <b>{random.randint(1, limit)}</b>")
@@ -143,17 +170,65 @@ def handle_message(message):
         try:
             if not args.strip():
                 raise ValueError("Add an expression.")
-            send_message(chat_id, f"🧮 Result: <code>{safe_calculate(args.strip())}</code>")
+            send_message(chat_id, f"🧮 Result: <code>{html.escape(str(safe_calculate(args.strip())))}</code>")
         except Exception as exc:
-            send_message(chat_id, f"⚠️ {str(exc)[:150]}\nExample: <code>/calc 12 * (4 + 2)</code>")
+            send_message(chat_id, f"⚠️ {html.escape(str(exc)[:150])}\nExample: <code>/calc 12 * (4 + 2)</code>")
     elif command == "/stylish":
         normal = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
         small = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ"
         if args.strip():
             styled = args.strip().translate(str.maketrans(normal, small))
-            send_message(chat_id, f"✍️ <code>{styled}</code>")
+            send_message(chat_id, f"✍️ <code>{html.escape(styled)}</code>")
         else:
             send_message(chat_id, "Usage: <code>/stylish Aditya</code>")
+    elif command == "/setwelcome":
+        if chat.get("type") not in ("group", "supergroup"):
+            send_message(chat_id, "⚠️ Ye command group mein use karo.")
+        elif not args.strip():
+            send_message(chat_id, "Usage: <code>/setwelcome Welcome {name}!</code>")
+        else:
+            try:
+                if not is_group_admin(chat_id, user.get("id")):
+                    send_message(chat_id, "⚠️ Sirf group admins welcome set kar sakte hain.")
+                else:
+                    db.set_welcome(chat_id, args.strip(), user.get("id"))
+                    send_message(chat_id, "✅ Welcome message save ho gaya. {name} aur {id} placeholders use kar sakte ho.")
+            except Exception:
+                log.exception("Setting welcome failed")
+                send_message(chat_id, "⚠️ Database ya bot permission issue. MONGO_URL check karo aur bot ko admin banao.")
+    elif command == "/welcome":
+        try:
+            welcome = db.get_welcome(chat_id)
+            send_message(chat_id, "<b>Current welcome:</b>\n" + html.escape(welcome) if welcome else "Is group mein welcome message set nahi hai.")
+        except Exception:
+            send_message(chat_id, "⚠️ Database connect nahi hua. MONGO_URL check karo.")
+    elif command == "/delwelcome":
+        try:
+            if chat.get("type") not in ("group", "supergroup") or not is_group_admin(chat_id, user.get("id")):
+                send_message(chat_id, "⚠️ Sirf group admins is command ko use kar sakte hain.")
+            else:
+                db.delete_welcome(chat_id)
+                send_message(chat_id, "✅ Welcome message remove ho gaya.")
+        except Exception:
+            log.exception("Deleting welcome failed")
+            send_message(chat_id, "⚠️ Database ya bot permission issue.")
+    elif command == "/addshayari":
+        if not args.strip():
+            send_message(chat_id, "Usage: <code>/addshayari Tumhari shayari...</code>")
+        else:
+            try:
+                db.add_shayari(user.get("id"), args.strip())
+                send_message(chat_id, "✅ Shayari tumhare account ke liye save ho gayi.")
+            except Exception:
+                log.exception("Saving shayari failed")
+                send_message(chat_id, "⚠️ Database connect nahi hua. MONGO_URL check karo.")
+    elif command == "/shayari":
+        try:
+            item = db.random_shayari(user.get("id"))
+            send_message(chat_id, html.escape(item) if item else "Abhi tumhari saved shayari nahi hai. /addshayari se add karo.")
+        except Exception:
+            log.exception("Reading shayari failed")
+            send_message(chat_id, "⚠️ Database connect nahi hua. MONGO_URL check karo.")
     elif command.startswith("/"):
         send_message(chat_id, "Command not found. Send /commands to view available commands.")
 
@@ -178,8 +253,6 @@ def handle_callback(callback):
         item = CATEGORIES.get(key)
         if item:
             edit_message(chat_id, message_id, f"<b>{item[0]}</b>\n\n{item[1]}", [[{"text": "↩️ BACK", "callback_data": "menu:commands"}]])
-    else:
-        api_call("answerCallbackQuery", {"callback_query_id": callback_id, "text": "Unknown menu option."})
 
 class handler(BaseHTTPRequestHandler):
     def _respond(self, status, payload):
@@ -197,8 +270,7 @@ class handler(BaseHTTPRequestHandler):
         if not WEBHOOK_SECRET:
             self._respond(503, {"ok": False, "error": "TELEGRAM_WEBHOOK_SECRET is not configured"})
             return
-        supplied = self.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
-        if supplied != WEBHOOK_SECRET:
+        if self.headers.get("X-Telegram-Bot-Api-Secret-Token", "") != WEBHOOK_SECRET:
             self._respond(403, {"ok": False, "error": "forbidden"})
             return
         try:
