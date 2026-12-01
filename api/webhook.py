@@ -131,7 +131,7 @@ def handle_message(message):
             if welcome:
                 for member in new_members[:10]:
                     member_name = html.escape(str(member.get("first_name") or "there"))
-                    rendered = welcome.replace("{name}", member_name).replace("{id}", str(member.get("id", "")))
+                    rendered = html.escape(welcome).replace("{name}", member_name).replace("{id}", str(member.get("id", "")))
                     send_message(chat_id, rendered[:3500])
         except Exception:
             log.exception("MongoDB welcome lookup failed")
