@@ -27,7 +27,7 @@ The app creates these collections and indexes automatically:
 - `TELEGRAM_WEBHOOK_SECRET` — random secret, 32+ characters recommended
 - `MONGO_URL` — existing MongoDB connection string
 - `MONGO_DB_NAME` — optional database name (default: `aadi_userbot`)
-- `OWNER_URL` — optional, defaults to `https://t.me/II_YUTA_II`
+- `OWNER_URL` — optional, defaults to `https://t.me/Chocopie_paglu`
 - `SUPPORT_URL` — optional support group URL
 
 ## Deploy
@@ -45,3 +45,8 @@ curl -X POST "https://api.telegram.org/bot$BOT_TOKEN/setWebhook" \
 
 ## Important limitations
 Vercel Functions are request-based and may stop between requests. This project does not keep a persistent Telethon connection and does not run Telegram user-account automation 24/7. OTP/2FA account login is not handled. This is a Telegram bot webhook, not a persistent personal-account userbot. Group welcome requires the bot to be added as an administrator. Database availability depends on a valid, network-accessible MongoDB connection string.
+
+
+## Owner
+
+[@Chocopie_paglu](https://t.me/Chocopie_paglu)
