@@ -28,7 +28,7 @@ The app creates these collections and indexes automatically:
 - `MONGO_URL` — existing MongoDB connection string
 - `MONGO_DB_NAME` — optional database name (default: `aadi_userbot`)
 - `OWNER_URL` — optional, defaults to `https://t.me/Chocopie_paglu`
-- `SUPPORT_URL` — optional support group URL
+- `SUPPORT_URL` — support group URL (defaults to [Aadi X Bots](https://t.me/Aadixbots))
 
 ## Deploy
 1. Import this repository into Vercel.
