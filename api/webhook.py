@@ -19,7 +19,7 @@ log = logging.getLogger("aadi-vercel-bot")
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
 OWNER_URL = os.getenv("OWNER_URL", "https://t.me/II_YUTA_II").strip()
-SUPPORT_URL = os.getenv("SUPPORT_URL", "").strip()
+SUPPORT_URL = os.getenv("SUPPORT_URL", "https://t.me/Aadixbots").strip() or "https://t.me/Aadixbots"
 STARTED_AT = time.time()
 
 CATEGORIES = {
